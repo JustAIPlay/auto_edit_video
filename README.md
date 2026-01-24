@@ -35,9 +35,40 @@ python scripts/compose_video.py <素材根目录>
 
 ## 📂 目录结构
 
-- `scripts/`: 核心处理脚本。
-- `definitions.json`: Skill 定义文件（用于 Claude 扩展）。
-- `requirements.txt`: 依赖列表。
+```
+2nd_video/
+├── .gitignore                    # Git 忽略规则
+├── .env.example.txt              # 环境变量配置示例
+├── requirements.txt              # Python 依赖
+├── README.md                     # 项目说明
+├── CLAUDE.md                     # Claude Code 项目指南
+├── prompt.md                     # Gemini 分镜分析提示词
+│
+├── .claude/
+│   └── skills/
+│       └── auto_edit_video/
+│           ├── SKILL.md          # Skill 元数据和工作流
+│           └── scripts/
+│               ├── analyze_gemini.py       # Gemini 分镜分析
+│               ├── compose_video.py        # FFmpeg 视频合成
+│               ├── debug_sync.py           # 调试工具
+│               ├── extract_audio.py        # 音频提取
+│               ├── generate_images.py      # 即梦 API 生图
+│               ├── jimeng_client.py        # 即梦 API 客户端
+│               ├── test_one_image.py       # 单图测试
+│               ├── transcribe_funasr.py    # FunASR 转录
+│               ├── transcribe_whisper.py   # Whisper 转录
+│               └── utils.py                # 工具函数
+│
+├── raw_materials/                # 原始素材（Git忽略）
+│   ├── audios/                   # 提取的音频
+│   ├── captions/                 # SRT 字幕
+│   ├── copys/                    # 转录文本和分镜 JSON
+│   ├── images/                   # AI 生成的图片
+│   └── videos/                   # 原始视频输入
+│
+└── finals/                       # 最终成品输出（Git忽略）
+```
 
 ## ⚖️ 许可证
 
