@@ -1,0 +1,12 @@
+# 视频处理
+faster-whisper>=1.0.0     # 高性能语音转录 (Fast 模式)
+openai-whisper>=20231117  # 标准语音转录 (备选)
+ffmpeg-python>=0.2.0      # FFmpeg Python 绑定
+
+# AI 模型接口
+google-generativeai>=0.3.0  # Gemini API
+requests>=2.31.0            # 即梦 API 调用
+
+# 基础工具
+python-dotenv>=1.0.0        # 环境变量管理
+pathlib>=1.0.1              # 路径处理

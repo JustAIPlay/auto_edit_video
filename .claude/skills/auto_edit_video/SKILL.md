@@ -1,0 +1,109 @@
+---
+name: auto-edit-video
+description: >
+  自动化视频剪辑工具。从原始视频提取音频、通过 Whisper 转录文案、使用 Gemini 分析分镜并生成生图提示词、
+  调用即梦 API 生图，最后合成包含新画面、原音频和字幕的新视频。
+  使用场景：将口播视频或长视频自动转化为带有 AI 生成画面的新视频。
+  关键词：自动剪辑、Whisper、Gemini、即梦 API、视频合成、ffmpeg
+allowed-tools:
+  - Read
+  - Write
+  - Bash
+  - Glob
+  - AskUserQuestion
+---
+
+# 自动化视频剪辑工具
+
+此技能通过 AI 流程将原始视频转化为全新的视觉作品。
+
+## 工作流程
+
+你将按照以下 6 个阶段执行自动化剪辑任务：
+
+### 阶段 1: 环境检测与准备
+
+**目标**: 确保所有必需工具、API 配置和网络环境都已就绪。
+
+1. **基础工具检查**
+   - FFmpeg: `ffmpeg -version` (用于音视频处理)
+   - Python: `python --version` (建议 3.10+)
+
+2. **GPU 加速检查**
+   - 运行 `python check_cuda.py` 确认 PyTorch 和 ctranslate2 是否能识别 RTX 4070 Ti SUPER。
+
+3. **配置文件与 API 检查**
+   - 检查根目录是否存在 `.env` 文件。
+   - 确认 `.env` 中的 `GEMINI_API_KEY` 和 `JIMENG_SESSION_ID` 已填写。
+
+4. **网络环境检查 (关键)**
+   - 确认是否能访问 Gemini API (若在中国境内，需检查 `.env` 中的 `http_proxy` 设置)。
+
+5. **核心依赖库验证**
+   ```bash
+   python -c "import google.generativeai; import faster_whisper; import cv2; print('核心库加载成功')"
+   ```
+
+3. 目录结构确认
+   - 输入视频：`raw_materials/videos/`
+   - 中间音频：`raw_materials/audios/`
+   - 文本/文案：`raw_materials/copys/`
+   - 生成图片：`raw_materials/images/`
+   - 字幕文件：`raw_materials/captions/`
+   - 最终视频：`finals/`
+
+---
+
+### 阶段 2: 音频提取与转录
+
+**目标**: 从原视频提取音频并使用 FunASR 生成高质量文案和字幕。
+
+1. 提取音频：使用 `scripts/extract_audio.py`。
+2. 调用 FunASR 转录：运行 `scripts/transcribe_funasr.py`。
+   - 输出纯文案：`raw_materials/copys/{id}.txt` (中文优化版)
+   - 输出字幕：`raw_materials/captions/{id}.srt`
+
+---
+
+### 阶段 3: 分镜分析与提示词生成
+
+**目标**: 使用 Gemini 2.5 Pro 分析文案，生成油画风分镜提示词。
+
+1. 运行 `scripts/analyze_gemini.py`。
+2. 核心要求：
+   - 模型：`gemini-2.5-pro`。
+   - 风格：统一设定为 **【油画风 (Oil Painting Style)】**。
+   - 输出路径：`raw_materials/copys/{id}_scenes.json`。
+
+---
+
+### 阶段 4: AI 图像生成
+
+**目标**: 调用即梦 API 生成高质量分镜图片。
+
+1. 运行 `scripts/generate_images.py`。
+2. 生图参数设定：
+   - **尺寸**: 4:3
+   - **分辨率**: 2K
+   - **风格**: 油画风
+3. 图片保存至 `raw_materials/images/{id}/`。
+
+---
+
+### 阶段 5: 视频合成
+
+**目标**: 将图片、音频和字幕合成最终视频。
+
+1. 运行 `scripts/compose_video.py`。
+2. 逻辑：
+   - 将图片序列转为视频流。
+   - 结合 `raw_materials/audios/` 中的原声。
+   - 烧录 `raw_materials/captions/` 中的字幕。
+3. 输出至 `finals/` 目录。
+
+---
+
+### 阶段 6: 结果交付
+
+1. 展示生成的视频路径。
+2. 简要说明处理过程中的关键点。

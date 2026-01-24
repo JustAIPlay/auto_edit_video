@@ -1,0 +1,27 @@
+# 敏感信息
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# 数据与临时文件
+temp/
+output/
+raw_materials/
+finals/
+*.log
+
+# 编辑器配置
+.obsidian/
+
+# 项目工具脚本（本地使用）
+check_cuda.py
+sample.md
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
