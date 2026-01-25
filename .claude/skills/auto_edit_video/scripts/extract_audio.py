@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 import os
 import sys
+import io
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from pathlib import Path
-from utils import run_command, check_env
+from utils import run_command, check_env, get_ffmpeg_cmd
 
 def extract_audio(script_id):
     """根据脚本 ID 从 raw_materials 提取音频到 projects 目录"""
@@ -27,8 +30,8 @@ def extract_audio(script_id):
     audio_dir.mkdir(parents=True, exist_ok=True)
     
     cmd = [
-        'ffmpeg', '-i', str(video_path.absolute()),
-        '-vn', 
+        get_ffmpeg_cmd(), '-i', str(video_path.absolute()),
+        '-vn',
         '-acodec', 'libmp3lame',
         '-q:a', '2',
         '-y',

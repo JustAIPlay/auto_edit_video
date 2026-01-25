@@ -1,15 +1,24 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 import os
 import sys
+import io
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 import json
 import subprocess
 from pathlib import Path
-from utils import run_command, format_ffmpeg_path, check_env
+from utils import run_command, format_ffmpeg_path, check_env, get_ffmpeg_cmd
+
+def get_ffprobe_cmd():
+    """获取 ffprobe 命令路径（优先使用本地安装）"""
+    PROJECT_ROOT = Path(__file__).parent.parent.parent.parent.parent
+    ffprobe_path = PROJECT_ROOT / "tools" / "ffmpeg" / "ffmpeg-master-latest-win64-gpl" / "bin" / "ffprobe.exe"
+    return str(ffprobe_path) if ffprobe_path.exists() else "ffprobe"
 
 def get_audio_duration(audio_path):
     """获取音频时长（秒）"""
     cmd = [
-        'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+        get_ffprobe_cmd(), '-v', 'error', '-show_entries', 'format=duration',
         '-of', 'default=noprint_wrappers=1:nokey=1', str(audio_path)
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
@@ -28,9 +37,9 @@ def compose_video(script_id):
     finals_dir = base_dir / "finals"
     
     scenes_json = copy_dir / f"{script_id}_scenes.json"
-    captions_json = caption_dir / f"{script_id}.json"  # 新增读取字幕时间轴
+    captions_json = caption_dir / f"{script_id}_refined.json"  # 优化后的 segment 级别时间轴
     audio_path = audio_dir / f"{script_id}.mp3"
-    srt_path = caption_dir / f"{script_id}.srt"
+    srt_path = caption_dir / f"{script_id}_final.srt"  # 最终优化字幕
     output_video = finals_dir / f"{script_id}_final.mp4"
     concat_file = caption_dir / f"{script_id}_concat.txt"
 
@@ -177,18 +186,18 @@ def compose_video(script_id):
     # 3. 合成逻辑优化：使用 -fflags +genpts 强制生成时间戳
     temp_video = finals_dir / f"{script_id}_temp_silent.mp4"
     cmd_base = [
-        'ffmpeg', '-f', 'concat', '-safe', '0', '-i', str(concat_file),
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', str(FPS), 
+        get_ffmpeg_cmd(), '-f', 'concat', '-safe', '0', '-i', str(concat_file),
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', str(FPS),
         '-y', str(temp_video)
     ]
     if run_command(cmd_base, "基础视频合成失败") is None:
         return False
-    
+
     # 3. 合并音频和字幕
     srt_path_fixed = format_ffmpeg_path(str(srt_path))
-        
+
     cmd_final = [
-        'ffmpeg', '-i', str(temp_video), '-i', str(audio_path.absolute()),
+        get_ffmpeg_cmd(), '-i', str(temp_video), '-i', str(audio_path.absolute()),
         '-vf', f"subtitles='{srt_path_fixed}'",
         '-c:v', 'libx264', '-c:a', 'aac', '-shortest', '-y', str(output_video.absolute())
     ]

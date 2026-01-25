@@ -2,7 +2,12 @@
   "permissions": {
     "allow": [
       "Bash(find:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(python .claude/skills/auto_edit_video/scripts/analyze_gemini.py:*)",
+      "Bash(python .claude/skills/auto_edit_video/scripts/generate_images.py:*)",
+      "Bash(python .claude/skills/auto_edit_video/scripts/compose_video.py:*)",
+      "Bash(copy:*)",
+      "Skill(auto_edit_video)"
     ]
   }
 }

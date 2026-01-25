@@ -1,6 +1,15 @@
 import json
 import os
+import sys
 import re
+import io
+from pathlib import Path
+
+# 修复 Windows 控制台编码问题
+if hasattr(sys.stdout, 'buffer'):
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+if hasattr(sys.stderr, 'buffer'):
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
 # ================= 配置区 =================
 INPUT_JSON = r"d:\channel\video_projects\2nd_video\output\subtitles.json"
@@ -15,72 +24,98 @@ def format_time(seconds):
     secs = int(seconds % 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
-def rebuild():
-    if not os.path.exists(INPUT_JSON) or not os.path.exists(REFINED_TXT):
+def rebuild(input_json=INPUT_JSON, refined_txt=REFINED_TXT, output_srt=OUTPUT_SRT):
+    if not os.path.exists(input_json) or not os.path.exists(refined_txt):
         print("错误：找不到输入文件，请确保前几步已运行成功。")
         return
 
-    # 1. 加载字级时间轴库
-    with open(INPUT_JSON, 'r', encoding='utf-8') as f:
+    # 1. 加载 segment 级别时间轴
+    with open(input_json, 'r', encoding='utf-8') as f:
         data = json.load(f)
-        # 提取所有单词/字的时间轴，平铺成一个列表
-        all_words = []
-        for segment in data['segments']:
-            all_words.extend(segment['words'])
-    
+        segments = data['segments']
+
     # 2. 加载大模型优化后的断句
-    with open(REFINED_TXT, 'r', encoding='utf-8') as f:
+    with open(refined_txt, 'r', encoding='utf-8') as f:
         refined_lines = [line.strip() for line in f if line.strip()]
 
-    # 3. 预计算每一行字幕的开始时间
+    # 3. 将优化后的断句与 segments 进行映射
+    # 策略：基于字符位置逐行匹配 segments
     line_data = []
-    word_ptr = 0
-    total_words = len(all_words)
+    seg_ptr = 0
+    total_segments = len(segments)
+
+    # 构建全局字符流
+    all_text = ''.join([seg['text'] for seg in segments])
 
     for line in refined_lines:
-        clean_line = re.sub(r'[^\w]', '', line)
-        line_len = len(clean_line)
-        
-        if word_ptr < total_words:
-            # 记录当前行的开始时间和对应的文字
-            start_time = all_words[word_ptr]['start']
-            # 记录当前行最后一个字的原始结束时间（备用，用于最后一行）
-            end_ptr = min(word_ptr + line_len - 1, total_words - 1)
-            last_word_end = all_words[end_ptr]['end']
-            
-            line_data.append({
-                "text": line,
-                "start": start_time,
-                "last_word_end": last_word_end
-            })
-            word_ptr += line_len
+        if seg_ptr >= total_segments:
+            break
 
-    # 4. 根据“下一条开始即为本条结束”的逻辑生成 SRT
+        # 找到当前行的开始位置
+        line_clean = re.sub(r'[^\w]', '', line)
+        if not line_clean:
+            continue
+
+        # 在全局文本中定位
+        current_pos = sum(len(segments[i]['text']) for i in range(seg_ptr))
+
+        # 找到匹配的 segment 起始
+        start_time = None
+        temp_pos = 0
+
+        for i in range(seg_ptr, total_segments):
+            seg_text = segments[i]['text']
+            if line_clean in seg_text or seg_text in line_clean:
+                start_time = segments[i]['start']
+                # 累计时长估算
+                seg_len = len(line_clean)
+                total_chars = sum(len(segments[j]['text']) for j in range(i, min(i + 5, total_segments)))
+                duration_ratio = seg_len / total_chars if total_chars > 0 else 0
+
+                # 简单估算结束时间
+                start_idx = i
+                end_idx = i
+                accum_chars = 0
+                for j in range(i, total_segments):
+                    accum_chars += len(segments[j]['text'])
+                    end_idx = j
+                    if accum_chars >= seg_len:
+                        break
+
+                end_time = segments[end_idx]['end']
+                line_data.append({
+                    "text": line,
+                    "start": start_time,
+                    "end": end_time
+                })
+                seg_ptr = end_idx + 1
+                break
+
+    # 4. 生成 SRT
     srt_content = []
-    total_lines = len(line_data)
-
-    for i in range(total_lines):
-        current = line_data[i]
-        start_time = current['start']
-        
-        # 核心逻辑：如果不是最后一行，结束时间 = 下一行的开始时间
-        if i < total_lines - 1:
-            end_time = line_data[i+1]['start']
-        else:
-            # 如果是最后一行，使用其最后一个字的原始结束时间
-            end_time = current['last_word_end']
-
-        # 生成 SRT 条目
+    for i, line in enumerate(line_data):
         srt_content.append(f"{i+1}")
-        srt_content.append(f"{format_time(start_time)} --> {format_time(end_time)}")
-        srt_content.append(current['text'])
+        srt_content.append(f"{format_time(line['start'])} --> {format_time(line['end'])}")
+        srt_content.append(line['text'])
         srt_content.append("")
 
     # 5. 保存最终结果
-    with open(OUTPUT_SRT, 'w', encoding='utf-8') as f:
+    with open(output_srt, 'w', encoding='utf-8') as f:
         f.write("\n".join(srt_content))
-    
-    print(f"🎉 成功！最终优化版字幕已生成：{OUTPUT_SRT}")
+
+    print(f"🎉 成功！最终优化版字幕已生成：{output_srt}")
 
 if __name__ == "__main__":
-    rebuild()
+    if len(sys.argv) < 2:
+        print("用法: python rebuild_srt.py <script_id>")
+        sys.exit(1)
+
+    script_id = sys.argv[1]
+    # 脚本在 .claude/skills/auto_edit_video/scripts/ 下，需要向上跳 5 级
+    base_dir = Path(__file__).parent.parent.parent.parent.parent
+
+    input_json = base_dir / "raw_materials" / "captions" / f"{script_id}_refined.json"
+    refined_txt = base_dir / "raw_materials" / "copys" / f"{script_id}_refined.txt"
+    output_srt = base_dir / "raw_materials" / "captions" / f"{script_id}_final.srt"
+
+    rebuild(str(input_json), str(refined_txt), str(output_srt))

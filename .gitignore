@@ -25,3 +25,6 @@ sample.md
 # 操作系统文件
 .DS_Store
 Thumbs.db
+
+# 临时安装的工具
+/tools

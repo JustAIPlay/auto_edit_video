@@ -2,7 +2,7 @@
 import os
 import subprocess
 from pathlib import Path
-from utils import run_command, format_ffmpeg_path
+from utils import run_command, format_ffmpeg_path, get_ffmpeg_cmd
 
 def create_debug_video(script_id, suffix=""):
     """
@@ -38,7 +38,7 @@ def create_debug_video(script_id, suffix=""):
     # -c:a copy                                 -> 音频流直接复制（保持原始时间戳）
     # -shortest                                 -> 在音频结束时停止视频
     cmd = [
-        'ffmpeg',
+        get_ffmpeg_cmd(),
         '-f', 'lavfi', '-i', 'color=c=black:s=1280x720:r=30',
         '-i', str(audio_path.absolute()),
         '-vf', f"subtitles='{srt_path_fixed}':force_style='FontSize=24,PrimaryColour=&H00FFFF'",

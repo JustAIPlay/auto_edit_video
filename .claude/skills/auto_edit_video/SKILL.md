@@ -37,7 +37,7 @@ allowed-tools:
    - 确认 `.env` 中的 `GEMINI_API_KEY` 和 `JIMENG_SESSION_ID` 已填写。
 
 4. **网络环境检查 (关键)**
-   - 确认是否能访问 Gemini API (若在中国境内，需检查 `.env` 中的 `http_proxy` 设置)。
+   - 确认是否能访问 Gemini API (若不能访问，需检查 `.env` 中的 `http_proxy` 设置)。
 
 5. **核心依赖库验证**
    ```bash
@@ -56,12 +56,21 @@ allowed-tools:
 
 ### 阶段 2: 音频提取与转录
 
-**目标**: 从原视频提取音频并使用 FunASR 生成高质量文案和字幕。
+**目标**: 从原视频提取音频，使用 Whisper 转录并优化字幕。
 
-1. 提取音频：使用 `scripts/extract_audio.py`。
-2. 调用 FunASR 转录：运行 `scripts/transcribe_funasr.py`。
-   - 输出纯文案：`raw_materials/copys/{id}.txt` (中文优化版)
-   - 输出字幕：`raw_materials/captions/{id}.srt`
+1. **提取音频**: `scripts/extract_audio.py <video_path> <script_id>`
+   - 输出：`raw_materials/audios/{script_id}.mp3`
+
+2. **Whisper 转录**: `scripts/transcribe_whisper.py <script_id>`
+   - 输出：`captions/{id}_whisper.json`（字级时间轴）
+
+3. **语义断句优化**: `scripts/refine_subtitles.py <script_id>`
+   - 调用 DeepSeek 纠错并按语义断句（每行 ≤15 字）
+   - 输出：`copys/{id}_refined.txt`
+
+4. **重建字幕**: `scripts/rebuild_srt.py <script_id>`
+   - 基于字级时间轴和优化断句生成 SRT
+   - 输出：`captions/{id}_final.srt`
 
 ---
 
