@@ -45,12 +45,13 @@ allowed-tools:
    ```
 
 3. 目录结构确认
-   - 输入视频：`raw_materials/videos/`
-   - 中间音频：`raw_materials/audios/`
-   - 文本/文案：`raw_materials/copys/`
-   - 生成图片：`raw_materials/images/`
-   - 字幕文件：`raw_materials/captions/`
-   - 最终视频：`finals/`
+   - **项目根目录**：使用当前工作目录（CWD），例如：`D:\work\ai\auto_edit_video`
+   - 输入视频：`{CWD}/raw_materials/videos/`
+   - 中间音频：`{CWD}/raw_materials/audios/`
+   - 文本/文案：`{CWD}/raw_materials/copys/`
+   - 生成图片：`{CWD}/raw_materials/images/`
+   - 字幕文件：`{CWD}/raw_materials/captions/`
+   - 最终视频：`{CWD}/finals/`
 
 ---
 

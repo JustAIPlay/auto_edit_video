@@ -63,7 +63,7 @@ def analyze_scenes(script_id):
         }],
         "generationConfig": {
             "temperature": 0.7,
-            "maxOutputTokens": 8192
+            "maxOutputTokens": 20000
         }
     }
 
