@@ -1,10 +1,10 @@
 ---
 name: auto-edit-video
 description: >
-  自动化视频剪辑工具。从原始视频提取音频、通过 Whisper 转录文案、使用 Gemini 分析分镜并生成生图提示词、
+  自动化视频剪辑工具。从原始视频提取音频、通过 Whisper 转录文案、使用 Poe API 分析分镜并生成生图提示词、
   调用即梦 API 生图，最后合成包含新画面、原音频和字幕的新视频。
   使用场景：将口播视频或长视频自动转化为带有 AI 生成画面的新视频。
-  关键词：自动剪辑、Whisper、Gemini、即梦 API、视频合成、ffmpeg
+  关键词：自动剪辑、Whisper、Poe API、即梦 API、视频合成、ffmpeg
 allowed-tools:
   - Read
   - Write
@@ -34,10 +34,11 @@ allowed-tools:
 
 3. **配置文件与 API 检查**
    - 检查根目录是否存在 `.env` 文件。
-   - 确认 `.env` 中的 `GEMINI_API_KEY` 和 `JIMENG_SESSION_ID` 已填写。
+   - 确认 `.env` 中的 `POE_API_KEY`（推荐）或 `GEMINI_API_KEY`（已弃用）和 `JIMENG_SESSION_ID` 已填写。
+   - 确认 `DEEPSEEK_API_KEY`（字幕优化）已配置（如使用字幕优化功能）。
 
 4. **网络环境检查 (关键)**
-   - 确认是否能访问 Gemini API (若不能访问，需检查 `.env` 中的 `http_proxy` 设置)。
+   - 确认是否能访问 Poe API 或 Gemini API (若不能访问，需检查 `.env` 中的 `http_proxy` 设置)。
 
 5. **核心依赖库验证**
    ```bash
@@ -77,13 +78,17 @@ allowed-tools:
 
 ### 阶段 3: 分镜分析与提示词生成
 
-**目标**: 使用 Gemini 2.5 Pro 分析文案，生成油画风分镜提示词。
+**目标**: 使用 Poe API 分析文案，生成油画风分镜提示词。
 
-1. 运行 `scripts/analyze_gemini.py`。
-2. 核心要求：
-   - 模型：`gemini-2.5-pro`。
-   - 风格：统一设定为 **【油画风 (Oil Painting Style)】**。
-   - 输出路径：`raw_materials/copys/{id}_scenes.json`。
+1. **推荐方式**: 运行 `scripts/analyze_scenes.py`（使用 Poe API，两步分离流程）。
+   - 步骤 1: 场景拆分（使用 `PROMPTS/prompt_scene_split.md`）
+   - 步骤 2: 生成生图提示词（使用 `PROMPTS/prompt_image_generation.md`）
+   - 输出路径：`raw_materials/copys/{id}_scenes.json`
+   
+2. **旧版方式**（已弃用）: 运行 `scripts/analyze_gemini.py`。
+   - 模型：`gemini-2.5-pro`（已弃用，推荐使用 Poe API）
+   - 风格：统一设定为 **【油画风 (Oil Painting Style)】**
+   - 输出路径：`raw_materials/copys/{id}_scenes.json`
 
 ---
 

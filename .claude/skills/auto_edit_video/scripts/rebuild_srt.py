@@ -4,18 +4,13 @@ import sys
 import re
 import io
 from pathlib import Path
+from utils import get_script_paths
 
 # 修复 Windows 控制台编码问题
 if hasattr(sys.stdout, 'buffer'):
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 if hasattr(sys.stderr, 'buffer'):
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
-
-# ================= 配置区 =================
-INPUT_JSON = r"d:\channel\video_projects\2nd_video\output\subtitles.json"
-REFINED_TXT = r"d:\channel\video_projects\2nd_video\output\refined_text.txt"
-OUTPUT_SRT = r"d:\channel\video_projects\2nd_video\output\subtitles_final.srt"
-# ==========================================
 
 def format_time(seconds):
     millis = int((seconds - int(seconds)) * 1000)
@@ -24,7 +19,7 @@ def format_time(seconds):
     secs = int(seconds % 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
-def rebuild(input_json=INPUT_JSON, refined_txt=REFINED_TXT, output_srt=OUTPUT_SRT):
+def rebuild(input_json, refined_txt, output_srt):
     if not os.path.exists(input_json) or not os.path.exists(refined_txt):
         print("错误：找不到输入文件，请确保前几步已运行成功。")
         return
@@ -111,11 +106,11 @@ if __name__ == "__main__":
         sys.exit(1)
 
     script_id = sys.argv[1]
-    # 脚本在 .claude/skills/auto_edit_video/scripts/ 下，需要向上跳 5 级
-    base_dir = Path(__file__).parent.parent.parent.parent.parent
-
-    input_json = base_dir / "raw_materials" / "captions" / f"{script_id}_refined.json"
-    refined_txt = base_dir / "raw_materials" / "copys" / f"{script_id}_refined.txt"
-    output_srt = base_dir / "raw_materials" / "captions" / f"{script_id}_final.srt"
+    # 使用统一的路径管理
+    paths = get_script_paths(script_id)
+    
+    input_json = paths["caption_refined_json"]
+    refined_txt = paths["copy_refined"]
+    output_srt = paths["caption_final_srt"]
 
     rebuild(str(input_json), str(refined_txt), str(output_srt))

@@ -5,6 +5,7 @@ ffmpeg-python>=0.2.0      # FFmpeg Python 绑定
 
 # AI 模型接口
 google-generativeai>=0.3.0  # Gemini API
+openai>=1.0.0               # OpenAI SDK（用于 Poe API 和 DeepSeek API）
 requests>=2.31.0            # 即梦 API 调用
 
 # 基础工具

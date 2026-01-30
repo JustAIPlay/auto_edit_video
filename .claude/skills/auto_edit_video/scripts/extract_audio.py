@@ -5,19 +5,18 @@ import sys
 import io
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from pathlib import Path
-from utils import run_command, check_env, get_ffmpeg_cmd
+from utils import run_command, check_env, get_ffmpeg_cmd, get_script_paths
 
 def extract_audio(script_id):
-    """根据脚本 ID 从 raw_materials 提取音频到 projects 目录"""
+    """根据脚本 ID 从 raw_materials 提取音频"""
     if not check_env():
         return False
 
-    # 定义路径
-    # 脚本在 .claude/skills/auto_edit_video/scripts/ 下，需要向上跳 5 级到达 2nd_video 根目录
-    base_dir = Path(__file__).parent.parent.parent.parent.parent
-    video_path = base_dir / "raw_materials" / "videos" / f"{script_id}.mp4"
-    audio_dir = base_dir / "raw_materials" / "audios"
-    audio_path = audio_dir / f"{script_id}.mp3"
+    # 使用统一的路径管理
+    paths = get_script_paths(script_id)
+    video_path = paths["video"]
+    audio_path = paths["audio"]
+    audio_dir = audio_path.parent
 
     if not video_path.exists():
         print(f"❌ 找不到原视频: {video_path}")

@@ -11,6 +11,13 @@ import requests
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
+# 使用统一的环境变量管理
+try:
+    from utils import get_env
+    _USE_UTILS = True
+except ImportError:
+    _USE_UTILS = False
+
 
 class JimengClient:
     """即梦 API 客户端"""
@@ -20,43 +27,19 @@ class JimengClient:
         初始化客户端
         Args:
             base_url: API 基础 URL
-            config_path: 配置文件路径
+            config_path: 配置文件路径（已废弃，保留用于兼容性）
         """
         self.base_url = base_url.rstrip("/")
-        self.session_id = self._load_session_id(config_path)
+        self.session_id = self._load_session_id()
 
-    def _load_session_id(self, config_path: Optional[str] = None) -> str:
-        """从配置文件加载 session_id"""
-        config_file: Optional[Path] = None
-
-        if config_path is None:
-            # 优先从项目根目录的 .env 加载
-            cwd = Path.cwd()
-            # 向上查找 .env 的可能位置
-            config_files = [
-                cwd / ".env",
-                cwd / ".env.local",
-                Path(__file__).parent.parent.parent.parent.parent / ".env",
-            ]
-            for f in config_files:
-                if f.exists():
-                    config_file = f
-                    break
+    def _load_session_id(self) -> str:
+        """从环境变量加载 session_id（使用统一的配置管理）"""
+        if _USE_UTILS:
+            # 使用统一的环境变量管理
+            return get_env("JIMENG_SESSION_ID", "")
         else:
-            config_file = Path(config_path)
-
-        if config_file is not None and config_file.exists():
-            content = config_file.read_text(encoding="utf-8")
-            for line in content.splitlines():
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    key, value = line.split("=", 1)
-                    key = key.strip()
-                    value = value.strip().strip('"').strip("'")
-                    if key in ("JIMENG_SESSION_ID", "SESSION_ID", "session_id"):
-                        return value
-        
-        return os.environ.get("JIMENG_SESSION_ID", "")
+            # 降级方案：直接读取环境变量
+            return os.environ.get("JIMENG_SESSION_ID", "")
 
     def _download_file(self, url: str, output_dir: str, filename: Optional[str] = None) -> str:
         """下载文件到本地，包含重试机制"""
@@ -105,9 +88,14 @@ class JimengClient:
     ) -> List[Dict[str, Any]]:
         """文生图"""
         # 优先级：参数传入 > 环境变量 > 默认值 (4:3, 2k)
-        model = model or os.environ.get("JIMENG_MODEL", "jimeng-4.0")
-        ratio = ratio or os.environ.get("JIMENG_RATIO", "4:3")
-        resolution = resolution or os.environ.get("JIMENG_RESOLUTION", "2k")
+        if _USE_UTILS:
+            model = model or get_env("JIMENG_MODEL", "jimeng-4.0")
+            ratio = ratio or get_env("JIMENG_RATIO", "4:3")
+            resolution = resolution or get_env("JIMENG_RESOLUTION", "2k")
+        else:
+            model = model or os.environ.get("JIMENG_MODEL", "jimeng-4.0")
+            ratio = ratio or os.environ.get("JIMENG_RATIO", "4:3")
+            resolution = resolution or os.environ.get("JIMENG_RESOLUTION", "2k")
         # 如果未传入 output_dir，则默认使用当前目录下的 output/images
         output_dir = output_dir or "./output/images"
 
@@ -142,11 +130,17 @@ class JimengClient:
                 else:
                     raise e
 
+        # 只取第一张图片
         output_files = []
-        for i, item in enumerate(result.get("data", [])):
+        data = result.get("data", [])
+        
+        if data and len(data) > 0:
+            # 只处理第一张图片
+            item = data[0]
             img_url = item.get("url")
             if img_url:
-                local_path = self._download_file(img_url, output_dir, f"{filename_prefix}_{i}.png")
+                # 使用新的命名规则：filename_prefix.png（不加 _0 后缀）
+                local_path = self._download_file(img_url, output_dir, f"{filename_prefix}.png")
                 output_files.append({
                     "url": img_url,
                     "local_path": local_path,

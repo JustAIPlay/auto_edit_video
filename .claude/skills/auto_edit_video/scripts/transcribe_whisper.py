@@ -101,13 +101,14 @@ def split_subtitle_text(text, max_len=14):
 
 def transcribe(script_id):
     """根据脚本 ID 进行音频转录"""
-    # 显式声明全局引用def transcribe(script_id):
     global WhisperModel, whisper
-    # 脚本在 .claude/skills/auto_edit_video/scripts/ 下，需要向上跳 5 级
-    base_dir = Path(__file__).parent.parent.parent.parent.parent
-    audio_path = base_dir / "raw_materials" / "audios" / f"{script_id}.mp3"
-    copy_dir = base_dir / "raw_materials" / "copys"
-    caption_dir = base_dir / "raw_materials" / "captions"
+    
+    # 使用统一的路径管理
+    from utils import get_script_paths
+    paths = get_script_paths(script_id)
+    audio_path = paths["audio"]
+    copy_dir = paths["copy_whisper"].parent
+    caption_dir = paths["caption_whisper_srt"].parent
     
     if not audio_path.exists():
         print(f"❌ 找不到音频文件: {audio_path}")
@@ -162,14 +163,14 @@ def transcribe(script_id):
         for s in segments:
             print(f"  [{format_timestamp(float(s['start']))}] {s['text']}")
 
-    # 保存纯文本到 copys 目录 (增加 _whisper 后缀)
-    txt_path = copy_dir / f"{script_id}_whisper.txt"
+    # 保存纯文本到 copys 目录
+    txt_path = paths["copy_whisper"]
     with open(txt_path, "w", encoding="utf-8") as f:
         f.write(full_text)
     
-    # 保存 SRT 字幕到 captions 目录 (增加 _whisper 后缀以供对比)
-    srt_path = caption_dir / f"{script_id}_whisper.srt"
-    json_path = caption_dir / f"{script_id}_whisper.json"
+    # 保存 SRT 字幕和 JSON
+    srt_path = paths["caption_whisper_srt"]
+    json_path = paths["caption_whisper_json"]
     
     raw_segments = []
     for segment in segments:

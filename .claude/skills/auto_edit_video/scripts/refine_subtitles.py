@@ -4,6 +4,7 @@ import sys
 import io
 from pathlib import Path
 from openai import OpenAI
+from utils import get_env, get_script_paths, get_project_root
 
 # 修复 Windows 控制台编码问题
 if hasattr(sys.stdout, 'buffer'):
@@ -11,36 +12,45 @@ if hasattr(sys.stdout, 'buffer'):
 if hasattr(sys.stderr, 'buffer'):
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
-# ================= 配置区 =================
-API_KEY = "sk-cp62qokdskryp7xah4tgprthyflgvnbkbmv3jf3cvqnz4v5w"  # 请替换为实际的 API Key
-BASE_URL = "https://maas-api.lanyun.net/v1"
-MODEL_NAME = "/maas/deepseek-ai/DeepSeek-V3.2"
-
-INPUT_JSON = r"d:\channel\video_projects\2nd_video\output\subtitles.json"
-OUTPUT_TXT = r"d:\channel\video_projects\2nd_video\output\refined_text.txt"
-# ==========================================
-
 def get_refined_text(raw_text):
-    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+    """调用 DeepSeek API 优化文案"""
+    # 使用统一的环境变量管理
+    api_key = get_env("DEEPSEEK_API_KEY")
+    base_url = get_env("DEEPSEEK_BASE_URL", "https://maas-api.lanyun.net/v1")
+    model_name = get_env("DEEPSEEK_MODEL", "/maas/deepseek-ai/DeepSeek-V3.2")
     
-    prompt = f"""你是一个短视频字幕优化专家。请对以下文案进行：
-1. **纠错校正**：修正错别字，确保语境正确（例如将“辅科”修正为“妇科”）。
-2. **断句优化**：每行不超过 15 个字，根据语义自然断句，不要打断词组。
-
-**要求：**
-- **严禁**增加、删除或大幅修改原意，必须保持文字基本顺序与原话一致。
-- 只返回断句后的结果，每行一句，不要带任何序号或解释。
-- **保留原有的标点符号**，确保语义完整。
-
-**待处理文案：**
-{raw_text}"""
+    if not api_key:
+        print("❌ 请在 .env 中设置 DEEPSEEK_API_KEY")
+        return None
+    
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    
+    # 读取提示词模板
+    prompt_path = get_project_root() / "PROMPTS" / "refine_subtitles.md"
+    if not prompt_path.exists():
+        print(f"❌ 找不到提示词文件: {prompt_path}")
+        return None
+    
+    with open(prompt_path, 'r', encoding='utf-8') as f:
+        prompt_template = f.read()
+    
+    # 填充文案内容
+    prompt = prompt_template.replace("{raw_text}", raw_text)
+    
+    # 读取系统提示词
+    system_prompt_path = get_project_root() / "PROMPTS" / "refine_subtitles_system.md"
+    if system_prompt_path.exists():
+        with open(system_prompt_path, 'r', encoding='utf-8') as f:
+            system_content = f.read().strip()
+    else:
+        system_content = "你是一个专业的数据处理助手，严格遵守输出格式。"
 
     try:
-        print("正在调用 DeepSeek 进行语义优化...")
+        print(f"🤖 正在调用 DeepSeek ({model_name}) 进行语义优化...")
         response = client.chat.completions.create(
-            model=MODEL_NAME,
+            model=model_name,
             messages=[
-                {"role": "system", "content": "你是一个专业的数据处理助手，严格遵守输出格式。"},
+                {"role": "system", "content": system_content},
                 {"role": "user", "content": prompt}
             ],
             temperature=0.3, # 降低随机性，保证稳定性
@@ -127,11 +137,11 @@ if __name__ == "__main__":
         sys.exit(1)
 
     script_id = sys.argv[1]
-    # 脚本在 .claude/skills/auto_edit_video/scripts/ 下，需要向上跳 5 级
-    base_dir = Path(__file__).parent.parent.parent.parent.parent
-
-    input_json = base_dir / "raw_materials" / "captions" / f"{script_id}_whisper.json"
-    output_txt = base_dir / "raw_materials" / "copys" / f"{script_id}_refined.txt"
-    output_json = base_dir / "raw_materials" / "captions" / f"{script_id}_refined.json"
+    # 使用统一的路径管理
+    paths = get_script_paths(script_id)
+    
+    input_json = paths["caption_whisper_json"]
+    output_txt = paths["copy_refined"]
+    output_json = paths["caption_refined_json"]
 
     improve(str(input_json), str(output_txt), str(output_json))
