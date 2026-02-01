@@ -3,17 +3,9 @@
     "allow": [
       "Bash(find:*)",
       "Bash(cat:*)",
-      "Bash(python .claude/skills/auto_edit_video/scripts/analyze_gemini.py:*)",
-      "Bash(python .claude/skills/auto_edit_video/scripts/generate_images.py:*)",
-      "Bash(python .claude/skills/auto_edit_video/scripts/compose_video.py:*)",
       "Bash(copy:*)",
-      "Skill(auto_edit_video)",
-      "Bash(python .claude/skills/auto_edit_video/scripts/refine_subtitles.py:*)",
-      "Bash(python .claude/skills/auto_edit_video/scripts/rebuild_srt.py:*)",
-      "Bash(powershell -Command \"\\(Get-Content ''D:\\\\work\\\\ai\\\\auto_edit_video\\\\raw_materials\\\\captions\\\\a_final.srt''\\).Count\")",
-      "Bash(powershell -Command \"\\(Get-Content ''D:\\\\work\\\\ai\\\\auto_edit_video\\\\raw_materials\\\\captions\\\\a_final.srt'' -Tail 20\\)\")",
-      "Bash(powershell -Command \"\\(Get-Content ''D:\\\\work\\\\ai\\\\auto_edit_video\\\\raw_materials\\\\copys\\\\a_refined.txt''\\).Count\")",
-      "Bash(python:*)"
+      "Bash(python:*)",
+      "Skill(auto_edit_video)"
     ]
   }
 }

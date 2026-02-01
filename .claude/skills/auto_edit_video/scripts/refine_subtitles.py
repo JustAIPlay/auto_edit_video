@@ -61,7 +61,13 @@ def get_refined_text(raw_text):
         print(f"调用失败: {e}")
         return None
 
-def improve(input_json, output_txt, output_json):
+def improve(input_json, output_txt):
+    """
+    调用大模型优化文案，只输出断句后的文本文件。
+    
+    注意：不再输出 refined.json！
+    refined.json 应该由 build_word_dict.py 生成，以保持正确的 Whisper 分词边界。
+    """
     if not os.path.exists(input_json):
         print(f"错误：找不到输入文件 {input_json}")
         return
@@ -70,7 +76,6 @@ def improve(input_json, output_txt, output_json):
     with open(input_json, 'r', encoding='utf-8') as f:
         data = json.load(f)
         raw_text = data.get("full_text", "")
-        segments = data.get("segments", [])
 
     if not raw_text:
         print("错误：JSON 文件中没有文字内容")
@@ -83,50 +88,14 @@ def improve(input_json, output_txt, output_json):
         print("处理失败。")
         return
 
-    # 3. 将优化后的文本映射回 segments
-    # 策略：保持 segments 的时间戳不变，根据字符位置更新文本
-    refined_chars = list(refined_result.replace('\n', ''))  # 移除换行符进行字符映射
-
-    # 计算每个 segment 在原始文本中的字符范围
-    char_positions = []
-    current_pos = 0
-    for seg in segments:
-        seg_text = seg['text']
-        seg_len = len(seg_text)
-        char_positions.append((current_pos, current_pos + seg_len))
-        current_pos += seg_len
-
-    # 根据字符位置分配优化后的文本到 segments
-    refined_segments = []
-    for i, seg in enumerate(segments):
-        start_pos, end_pos = char_positions[i]
-        # 分配对应位置的优化文本
-        refined_seg_text = ''.join(refined_chars[start_pos:min(end_pos, len(refined_chars))])
-
-        refined_segments.append({
-            "id": seg['id'],
-            "start": seg['start'],
-            "end": seg['end'],
-            "text": refined_seg_text
-        })
-
-    # 4. 生成 refined.json
-    refined_data = {
-        "script_id": data.get("script_id"),
-        "full_text": refined_result,
-        "segments": refined_segments
-    }
-
-    # 5. 保存结果
+    # 3. 只保存优化后的断句文本（不再生成 refined.json）
     with open(output_txt, 'w', encoding='utf-8') as f:
         f.write(refined_result)
 
-    with open(output_json, 'w', encoding='utf-8') as f:
-        json.dump(refined_data, f, ensure_ascii=False, indent=2)
-
-    print(f"✅ 优化完成！")
+    print(f"✅ 语义优化完成！")
     print(f"   - 断句文本: {output_txt}")
-    print(f"   - 优化时间轴: {output_json}")
+    print(f"")
+    print(f"⚠️ 下一步：请运行 build_word_dict.py 生成词级时间字典")
     print("-" * 30)
     print("预览前几行内容：")
     print("\n".join(refined_result.splitlines()[:5]))
@@ -142,6 +111,6 @@ if __name__ == "__main__":
     
     input_json = paths["caption_whisper_json"]
     output_txt = paths["copy_refined"]
-    output_json = paths["caption_refined_json"]
 
-    improve(str(input_json), str(output_txt), str(output_json))
+    improve(str(input_json), str(output_txt))
+

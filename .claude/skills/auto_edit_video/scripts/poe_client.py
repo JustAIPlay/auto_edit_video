@@ -32,7 +32,7 @@ class PoeClient:
         prompt: str,
         model: Optional[str] = None,
         temperature: float = 0.7,
-        max_tokens: int = 25000
+        max_tokens: int = 35000
     ) -> str:
         """
         调用 Poe API 进行对话（OpenAI SDK 格式）

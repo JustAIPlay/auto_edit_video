@@ -10,12 +10,21 @@ allowed-tools:
   - Write
   - Bash
   - Glob
-  - AskUserQuestion
 ---
 
 # 自动化视频剪辑工具
 
 此技能通过 AI 流程将原始视频转化为全新的视觉作品。
+
+## 核心原则
+
+请严格安装下面的工作流程来执行，不要遗漏任何一个步骤。
+
+> **⚠️ 重要：Windows 环境**
+> - 本项目运行在 **Windows** 系统上
+> - 所有命令必须使用 **PowerShell 语法**，不要使用 Bash/Linux 语法
+> - 路径使用 Windows 格式：`D:\channel\video_projects\2nd_video\`
+> - 执行 Python 脚本时直接使用：`python scripts/xxx.py`
 
 ## 工作流程
 
@@ -28,13 +37,14 @@ allowed-tools:
 1. **基础工具检查**
    - FFmpeg: `ffmpeg -version` (用于音视频处理)
    - Python: `python --version` (建议 3.10+)
+   
 
 2. **GPU 加速检查**
    - 运行 `python check_cuda.py` 确认 PyTorch 和 ctranslate2 是否能识别 RTX 4070 Ti SUPER。
 
 3. **配置文件与 API 检查**
    - 检查根目录是否存在 `.env` 文件。
-   - 确认 `.env` 中的 `POE_API_KEY`（推荐）或 `GEMINI_API_KEY`（已弃用）和 `JIMENG_SESSION_ID` 已填写。
+   - 确认 `.env` 中的 `POE_API_KEY`和 `JIMENG_SESSION_ID` 已填写。
    - 确认 `DEEPSEEK_API_KEY`（字幕优化）已配置（如使用字幕优化功能）。
 
 4. **网络环境检查 (关键)**
@@ -42,10 +52,10 @@ allowed-tools:
 
 5. **核心依赖库验证**
    ```bash
-   python -c "import google.generativeai; import faster_whisper; import cv2; print('核心库加载成功')"
+   python -c "import openai; import faster_whisper; print('核心库加载成功')"
    ```
 
-3. 目录结构确认
+6. 目录结构确认
    - **项目根目录**：使用当前工作目录（CWD），例如：`D:\work\ai\auto_edit_video`
    - 输入视频：`{CWD}/raw_materials/videos/`
    - 中间音频：`{CWD}/raw_materials/audios/`
@@ -60,19 +70,39 @@ allowed-tools:
 
 **目标**: 从原视频提取音频，使用 Whisper 转录并优化字幕。
 
-1. **提取音频**: `scripts/extract_audio.py <video_path> <script_id>`
+**规则**：
+
+
+**输入类型自动检测**：
+1. 优先检测 `raw_materials/audios/` 是否有音频文件
+2. 若无音频，检测 `raw_materials/videos/` 是否有视频文件
+3. 若两者都有，**优先选择音频**
+4. 使用找到的文件名（不含后缀）作为 `script_id`
+
+**输入类型判断**：
+- **视频输入**: `raw_materials/videos/` 下的视频文件 → 需要提取音频
+- **音频输入**: `raw_materials/audios/` 下的音频文件 → 跳过提取，直接转录
+
+#### 阶段2执行流程，严格按顺序执行5个步骤：
+1. **提取音频**: `scripts/extract_audio.py <script_id>`
+   - 注意：脚本会自动从 `raw_materials/videos/{script_id}.mp4` 查找视频。
    - 输出：`raw_materials/audios/{script_id}.mp3`
 
 2. **Whisper 转录**: `scripts/transcribe_whisper.py <script_id>`
-   - 输出：`captions/{id}_whisper.json`（字级时间轴）
+   - 输出：`captions/{id}_whisper.json`（分词级时间轴）
 
 3. **语义断句优化**: `scripts/refine_subtitles.py <script_id>`
    - 调用 DeepSeek 纠错并按语义断句（每行 ≤15 字）
    - 输出：`copys/{id}_refined.txt`
 
-4. **重建字幕**: `scripts/rebuild_srt.py <script_id>`
-   - 基于字级时间轴和优化断句生成 SRT
+4. **构建词级时间字典**: `scripts/build_word_dict.py <script_id>` ⚠️ 关键步骤
+   - 将优化后的断句映射回 Whisper 的分词时间轴
+   - 输出：`captions/{id}_refined.json`（含 `segment_mode: word_level_refined`）
+
+5. **重建字幕**: `scripts/rebuild_srt.py <script_id>`
+   - 基于词级时间字典和优化断句生成精确 SRT
    - 输出：`captions/{id}_final.srt`
+
 
 ---
 
@@ -84,11 +114,6 @@ allowed-tools:
    - 步骤 1: 场景拆分（使用 `PROMPTS/prompt_scene_split.md`）
    - 步骤 2: 生成生图提示词（使用 `PROMPTS/prompt_image_generation.md`）
    - 输出路径：`raw_materials/copys/{id}_scenes.json`
-   
-2. **旧版方式**（已弃用）: 运行 `scripts/analyze_gemini.py`。
-   - 模型：`gemini-2.5-pro`（已弃用，推荐使用 Poe API）
-   - 风格：统一设定为 **【油画风 (Oil Painting Style)】**
-   - 输出路径：`raw_materials/copys/{id}_scenes.json`
 
 ---
 
@@ -96,12 +121,15 @@ allowed-tools:
 
 **目标**: 调用即梦 API 生成高质量分镜图片。
 
-1. 运行 `scripts/generate_images.py`。
-2. 生图参数设定：
+#### 阶段4执行流程，严格按顺序执行5个步骤：
+1. 从用户输入的指令中或者文案中提取全局唯一的书名（不含书名号等任何符号）。
+2. 运行 `scripts/generate_images.py <script_id> --book-name <书名>`。
+3. 生图参数设定：
    - **尺寸**: 4:3
    - **分辨率**: 2K
    - **风格**: 油画风
-3. 图片保存至 `raw_materials/images/{id}/`。
+4. 脚本会自动在 `assets/` 目录下查找对应的书籍图片，flag=1 的分镜会使用书籍图片作为参考图。
+5. 图片保存至 `raw_materials/images/{id}/`。
 
 ---
 
@@ -109,12 +137,16 @@ allowed-tools:
 
 **目标**: 将图片、音频和字幕合成最终视频。
 
-1. 运行 `scripts/compose_video.py`。
-2. 逻辑：
+#### 阶段5执行流程，严格按顺序执行4个步骤：
+1. 运行 `scripts/compose_video.py <script_id> --vertical --book <书名>`.
+2. 参数：
+   - `--vertical`, `-v`: 生成 9:16 竖屏视频
+   - `--book`, `-b`: 从配置中加载对应书籍的文案
+3. 逻辑：
    - 将图片序列转为视频流。
    - 结合 `raw_materials/audios/` 中的原声。
    - 烧录 `raw_materials/captions/` 中的字幕。
-3. 输出至 `finals/` 目录。
+4. 输出至 `finals/` 目录。
 
 ---
 

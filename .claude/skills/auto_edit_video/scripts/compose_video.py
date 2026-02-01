@@ -143,8 +143,7 @@ def compose_video(script_id, vertical=False, book_name=None):
         segments = caption_data.get('segments', [])
 
     # 2. 计算每一镜的时长 (音画对齐核心逻辑)
-    # 假设 scenes 和 segments 在叙事顺序上是一致的
-    # 我们需要找到每个 Scene 对应的 Segments 范围
+    # 使用基于字符位置累计的匹配算法，比子串匹配更稳健
     
     # 辅助函数：标准化文本（去除标点和空格）以便匹配
     def normalize(text):
@@ -155,12 +154,14 @@ def compose_video(script_id, vertical=False, book_name=None):
     FPS = 30 # 提高帧率以获得更精细的时间控制
 
     # 2. 核心逻辑：建立字幕片段与分镜图片的映射
-    # 我们根据字幕的时间戳来决定什么时候切换图片
+    # 使用字符位置累计法：每个 scene 覆盖一定的字符范围
     has_written_file = False
     
-    # 建立分镜文本到图片的快速索引
-    text_to_img = {}
-    for s in scenes:
+    # 建立分镜文本到图片的快速索引，并计算字符范围
+    scene_ranges = []  # [(start_char, end_char, img_path, scene_idx), ...]
+    total_scene_chars = 0
+    
+    for idx, s in enumerate(scenes):
         img_path = Path(s['image_path'])
         if not img_path.exists():
             # 尝试旧的命名规则（兼容性处理）
@@ -173,13 +174,58 @@ def compose_video(script_id, vertical=False, book_name=None):
                 alt_path_2 = img_path.parent / f"scene_{scene_num:03d}_0.png"
                 if alt_path_2.exists():
                     img_path = alt_path_2
-        text_to_img[normalize(s['text'])] = img_path.absolute().as_posix()
+        
+        scene_text = normalize(s['text'])
+        char_count = len(scene_text)
+        scene_ranges.append({
+            'start_char': total_scene_chars,
+            'end_char': total_scene_chars + char_count,
+            'img_path': img_path.absolute().as_posix(),
+            'scene_idx': idx
+        })
+        total_scene_chars += char_count
+
+    # 计算 segments 的字符累计位置
+    segment_char_positions = []  # 每个 segment 的起始字符位置
+    current_char_pos = 0
+    for seg in segments:
+        seg_text = normalize(seg['text'])
+        segment_char_positions.append({
+            'start_char': current_char_pos,
+            'end_char': current_char_pos + len(seg_text),
+            'mid_char': current_char_pos + len(seg_text) // 2
+        })
+        current_char_pos += len(seg_text)
+    
+    # 计算缩放比例（因为 scene 和 segment 的总字符数可能不同）
+    total_segment_chars = current_char_pos
+    scale_ratio = total_scene_chars / total_segment_chars if total_segment_chars > 0 else 1.0
+    
+    print(f"📊 匹配统计: {len(scenes)} 个场景, {len(segments)} 个片段")
+    print(f"   场景总字符: {total_scene_chars}, 片段总字符: {total_segment_chars}, 缩放比例: {scale_ratio:.3f}")
 
     # 预先获取一个兜底路径
-    default_img = next(iter(text_to_img.values())) if text_to_img else ""
+    default_img = scene_ranges[0]['img_path'] if scene_ranges else ""
+    
+    # 根据字符位置找到对应的 scene
+    def find_scene_for_segment(seg_idx):
+        if seg_idx >= len(segment_char_positions):
+            return default_img
+        
+        # 使用 segment 的中点位置来决定属于哪个 scene
+        seg_mid_char = segment_char_positions[seg_idx]['mid_char']
+        # 缩放到 scene 的字符范围
+        scaled_pos = seg_mid_char * scale_ratio
+        
+        # 找到对应的 scene
+        for sr in scene_ranges:
+            if sr['start_char'] <= scaled_pos < sr['end_char']:
+                return sr['img_path']
+        
+        # 如果超出范围，返回最后一个 scene
+        return scene_ranges[-1]['img_path'] if scene_ranges else default_img
     
     # 遍历原始字幕片段，为每个片段分配对应的分镜图
-    current_scene_idx = 0
     current_video_time = 0.0 # 记录已生成的视频精确时长（基于帧数）
     
     with open(concat_file, 'w', encoding='utf-8') as f:
@@ -187,25 +233,12 @@ def compose_video(script_id, vertical=False, book_name=None):
         f.write(f"# FPS: {FPS}\n")
 
         for i, seg in enumerate(segments):
-            seg_text = normalize(seg['text'])
             # 目标时间点（加上偏移）
             target_start = seg['start'] + GLOBAL_OFFSET
             target_end = seg['end'] + GLOBAL_OFFSET
             
-            # 找到最匹配的分镜图
-            img_path = None
-            temp_idx = current_scene_idx
-            while temp_idx < len(scenes):
-                scene = scenes[temp_idx]
-                scene_text_norm = normalize(scene['text'])
-                if seg_text in scene_text_norm or scene_text_norm in seg_text:
-                    img_path = text_to_img.get(scene_text_norm)
-                    current_scene_idx = temp_idx 
-                    break
-                temp_idx += 1
-            
-            if not img_path:
-                img_path = text_to_img.get(normalize(scenes[min(current_scene_idx, len(scenes)-1)]['text']), default_img)
+            # 使用新算法找到最匹配的分镜图
+            img_path = find_scene_for_segment(i)
 
             if not img_path:
                 print(f"⚠️ 警告: 无法找到图片，跳过片段: {seg['text']}")

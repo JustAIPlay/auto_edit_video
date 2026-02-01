@@ -26,16 +26,16 @@ def clean_text(text):
 
 def align_by_position(whisper_words, refined_text):
     """
-    按顺序位置对齐算法（不进行文本匹配）
+    按顺序位置对齐算法（基于比例分配）
     
     策略：
-    1. 保持 Whisper 的词语分割和时间轴
-    2. 按顺序从 refined_text 中提取对应长度的文本
-    3. 不做文本匹配，直接按位置替换
+    1. 计算 Whisper 总字符数和 Refined 总字符数
+    2. 计算分布比例 ratio
+    3. 按 ratio 将 refined_text 均匀分配给每个 whisper 单词
     
     优势：
-    - 避免因性别代词（"她"→"他"）等完全不同字符导致的匹配失败
-    - 假设 refined.txt 的字符顺序与 whisper.json 的词语顺序完全对应
+    - 确保 refined_text 的所有字符都被包含在时间线内
+    - 解决 refined.txt 变长导致文案被截断的问题
     
     Args:
         whisper_words: Whisper 分词列表（带标点）
@@ -46,46 +46,70 @@ def align_by_position(whisper_words, refined_text):
     """
     refined_clean = clean_text(refined_text)
     
+    # 计算 Whisper 清洗后的总长度
+    whisper_clean_lens = [len(clean_text(w)) for w in whisper_words]
+    total_whisper_len = sum(whisper_clean_lens)
+    total_refined_len = len(refined_clean)
+    
     print(f"📊 对齐统计:")
     print(f"  - Whisper 词数: {len(whisper_words)}")
-    print(f"  - Refined 字符数: {len(refined_clean)}")
+    print(f"  - Whisper 字符数: {total_whisper_len}")
+    print(f"  - Refined 字符数: {total_refined_len}")
+    
+    if total_whisper_len == 0:
+        ratio = 1.0
+    else:
+        ratio = total_refined_len / total_whisper_len
+        
+    print(f"  - 字符膨胀比: {ratio:.3f}")
     
     aligned_words = []
-    refined_pos = 0
-    corrections = []
+    current_refined_pos = 0
+    accumulated_target = 0.0
     
-    for whisper_word in whisper_words:
-        whisper_clean = clean_text(whisper_word)
+    for i, w_word in enumerate(whisper_words):
+        w_len = whisper_clean_lens[i]
         
-        # 如果是纯标点，直接保留
-        if not whisper_clean:
-            aligned_words.append(whisper_word)
+        # 如果是纯标点，保留原标点（虽然会被清洗掉，但保持结构完整）
+        if w_len == 0:
+            aligned_words.append(w_word)
             continue
-        
-        # 按顺序从 refined_text 提取对应长度的文本
-        word_len = len(whisper_clean)
-        
-        if refined_pos + word_len <= len(refined_clean):
-            refined_segment = refined_clean[refined_pos:refined_pos + word_len]
-            aligned_words.append(refined_segment)
             
-            # 记录修正
-            if whisper_clean != refined_segment:
-                corrections.append(f"{whisper_clean}→{refined_segment}")
-            
-            refined_pos += word_len
+        # 计算当前词应该分到的字符数
+        accumulated_target += w_len * ratio
+        target_end_pos = int(round(accumulated_target))
+        
+        # 确保不越界
+        target_end_pos = min(target_end_pos, total_refined_len)
+        
+        # 提取对应的 refined 文本
+        chunk_len = target_end_pos - current_refined_pos
+        
+        if chunk_len > 0:
+            chunk = refined_clean[current_refined_pos : target_end_pos]
+            aligned_words.append(chunk)
+            current_refined_pos = target_end_pos
         else:
-            # refined 文本已用完，保留 whisper 原文
-            aligned_words.append(whisper_word)
+            # 如果比例很小导致不需要分配字符，使用空字符串或者原词？
+            # 这里的策略是：如果没有分配到字符，就给个空字符串，这样不会占用时间
+            # 但为了防止空洞，如果还剩字符，至少给一个？
+            # 实际上 round() 机制应该能处理好
+            aligned_words.append("")
+            
+    # 兜底：如果还有剩余字符，全部追加到最后一个非空词
+    if current_refined_pos < total_refined_len:
+        remaining = refined_clean[current_refined_pos:]
+        print(f"⚠️ 还有 {len(remaining)} 个未分配字符，追加到末尾")
+        if aligned_words:
+            # 找到最后一个非纯标点的 slot
+            for j in range(len(aligned_words)-1, -1, -1):
+                if aligned_words[j] and clean_text(aligned_words[j]):
+                    aligned_words[j] += remaining
+                    break
     
-    if corrections:
-        print(f"\n✏️ 文本替换（前20个）:")
-        for i, corr in enumerate(corrections[:20]):
-            print(f"  {i+1}. {corr}")
-        if len(corrections) > 20:
-            print(f"  ... 还有 {len(corrections)-20} 个替换")
-    
-    print(f"📝 总替换数: {len(corrections)}")
+    # 简单的验证
+    total_aligned_len = sum(len(clean_text(w)) for w in aligned_words)
+    print(f"📝 最终分配字符数: {total_aligned_len} (应为 {total_refined_len})")
     
     return aligned_words
 

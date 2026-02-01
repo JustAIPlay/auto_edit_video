@@ -50,9 +50,17 @@ def get_env(key: str, default: Optional[str] = None) -> Optional[str]:
     return os.environ.get(key, default)
 
 # ============= FFmpeg 路径管理 =============
-# Try to use local FFmpeg installation
+# 优先级：1. 项目本地安装 2. C:\ffmpeg\bin 3. 系统 PATH
 FFMPEG_LOCAL_PATH = PROJECT_ROOT / "tools" / "ffmpeg" / "ffmpeg-master-latest-win64-gpl" / "bin" / "ffmpeg.exe"
-FFMPEG_CMD = str(FFMPEG_LOCAL_PATH) if FFMPEG_LOCAL_PATH.exists() else "ffmpeg"
+FFMPEG_SYSTEM_PATH = Path("C:/ffmpeg/bin/ffmpeg.exe")
+
+if FFMPEG_LOCAL_PATH.exists():
+    FFMPEG_CMD = str(FFMPEG_LOCAL_PATH)
+elif FFMPEG_SYSTEM_PATH.exists():
+    FFMPEG_CMD = str(FFMPEG_SYSTEM_PATH)
+else:
+    FFMPEG_CMD = "ffmpeg"
+
 
 # ============= 脚本路径生成 =============
 def get_script_paths(script_id: str) -> dict:

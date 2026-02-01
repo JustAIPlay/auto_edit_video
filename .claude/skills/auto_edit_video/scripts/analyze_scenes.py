@@ -217,8 +217,13 @@ def analyze_scenes(script_id: str, book_name: str = None):
         # 创建 scene -> text 的映射
         scenes_dict = {scene["scene"]: scene["text"] for scene in scenes}
         
-        # 创建 scene -> prompt 的映射
-        prompts_dict = {item["scene"]: item["prompt"] for item in prompts_only}
+        # 创建 scene -> (prompt, flag) 的映射，flag 用于判断是否需要图生图
+        prompts_dict = {}
+        for item in prompts_only:
+            prompts_dict[item["scene"]] = {
+                "prompt": item["prompt"],
+                "flag": item.get("flag", None)  # 保存 Poe 返回的 flag
+            }
         
         # 合并数据并添加随机动效
         final_scenes = []
@@ -273,12 +278,17 @@ def analyze_scenes(script_id: str, book_name: str = None):
             # 随机选择一个动效
             effect = random.choice(effect_types).copy()
             
-            final_scenes.append({
+            prompt_data = prompts_dict[scene_num]
+            scene_data = {
                 "scene": scene_num,
                 "text": scenes_dict[scene_num],
-                "prompt": prompts_dict[scene_num],
+                "prompt": prompt_data["prompt"],
                 "effect": effect
-            })
+            }
+            # 如果有 flag，添加到场景数据中
+            if prompt_data["flag"] is not None:
+                scene_data["flag"] = prompt_data["flag"]
+            final_scenes.append(scene_data)
         
         if len(final_scenes) != len(scenes):
             print(f"⚠️ 警告: 合并后场景数 ({len(final_scenes)}) 与原始场景数 ({len(scenes)}) 不一致")
