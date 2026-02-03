@@ -115,6 +115,15 @@ allowed-tools:
    - 步骤 2: 生成生图提示词（使用 `PROMPTS/prompt_image_generation.md`）
    - 输出路径：`raw_materials/copys/{id}_scenes.json`
 
+2. **生图提示词合规检查**: 运行 `scripts/compliance_check.py <script_id>`
+   - 读取 `references/compliance.md` 中的《即梦AI社区自律公约》作为合规标准
+   - 自动检测并修正可能触发平台违规的提示词
+   - 检查项包括：暴力血腥、色情低俗、政治敏感、医疗违规、未成年人保护等
+   - 通过"柔性化处理"将危险词汇转化为意象化表达
+   - 输出：更新后的 `{id}_scenes.json`（包含合规检查结果）
+
+   > **⚠️ 重要**：如果有场景被标记为 `blocked`，需人工修改后重新运行此步骤。
+
 ---
 
 ### 阶段 4: AI 图像生成
